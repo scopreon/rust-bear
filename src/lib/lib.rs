@@ -1,4 +1,4 @@
-use libc::{c_char, c_int, dlsym, pid_t, posix_spawn_file_actions_t, posix_spawnattr_t, RTLD_NEXT};
+use libc::{c_char, c_int, pid_t, posix_spawn_file_actions_t, posix_spawnattr_t};
 use prost::Message;
 use rust_bear_proto::minibear::schema;
 use std::env;
@@ -18,57 +18,115 @@ fn get_full_compiler_path(exec: &str) -> String {
     }
 }
 
-macro_rules! intercept {
-    (
-        fn $name:ident(
-            $( $arg:ident : $argty:ty ),* $(,)?
-        ) -> $ret:ty {
-            capture($argv:ident);
-        }
+#[cfg(target_os = "linux")]
+mod linux {
+    use super::*;
+    use libc::{dlsym, RTLD_NEXT};
 
-    ) => {
-        #[no_mangle]
-        unsafe extern "C" fn $name( $( $arg : $argty ),* ) -> $ret{
-            type Type =
-            fn($( $argty ),*) -> $ret;
-                let val = dlsym(RTLD_NEXT, format!("{}\0",stringify!($name)).as_bytes().as_ptr() as *const c_char);
-            let function: Type = std::mem::transmute(val);
+    macro_rules! intercept {
+        (
+            fn $name:ident(
+                $( $arg:ident : $argty:ty ),* $(,)?
+            ) -> $ret:ty {
+                capture($argv:ident);
+            }
 
-            let _ = send_command(Command::new($argv));
-            function($($arg),*)
+        ) => {
+            #[no_mangle]
+            unsafe extern "C" fn $name( $( $arg : $argty ),* ) -> $ret{
+                type Type =
+                fn($( $argty ),*) -> $ret;
+                    let val = dlsym(RTLD_NEXT, format!("{}\0",stringify!($name)).as_bytes().as_ptr() as *const c_char);
+                let function: Type = std::mem::transmute(val);
+
+                let _ = send_command(Command::new($argv));
+                function($($arg),*)
+            }
+        };
+    }
+
+    intercept!(
+        fn posix_spawn(
+            pid: *const pid_t,
+            path: *const c_char,
+            file_actions: *const posix_spawn_file_actions_t,
+            attrp: *const posix_spawnattr_t,
+            argv: *const *mut c_char,
+            envp: *const *mut c_char,
+        ) -> c_int {
+            capture(argv);
         }
-    };
+    );
+    intercept!(
+        fn execve(
+            path: *const c_char,
+            argv: *const *mut c_char,
+            envp: *const *mut c_char,
+        ) -> c_int {
+            capture(argv);
+        }
+    );
+
+    intercept!(
+        fn execveat(
+            dfd: c_int,
+            path: *const c_char,
+            argv: *const *mut c_char,
+            envp: *const *mut c_char,
+            flags: c_int,
+        ) -> c_int {
+            capture(argv);
+        }
+    );
 }
 
-intercept!(
-    fn posix_spawn(
-        pid: *const pid_t,
+// dyld swaps each original for its replacement, like LD_PRELOAD symbol overriding on Linux.
+#[cfg(target_os = "macos")]
+mod macos {
+    use super::*;
+    use libc::c_void;
+
+    #[repr(C)]
+    struct Interpose {
+        replacement: *const c_void,
+        original: *const c_void,
+    }
+    unsafe impl Sync for Interpose {}
+
+    #[used]
+    #[link_section = "__DATA,__interpose"]
+    static INTERPOSE: [Interpose; 2] = [
+        Interpose {
+            replacement: hooked_posix_spawn as *const c_void,
+            original: libc::posix_spawn as *const c_void,
+        },
+        Interpose {
+            replacement: hooked_execve as *const c_void,
+            original: libc::execve as *const c_void,
+        },
+    ];
+
+    unsafe extern "C" fn hooked_posix_spawn(
+        pid: *mut pid_t,
         path: *const c_char,
         file_actions: *const posix_spawn_file_actions_t,
         attrp: *const posix_spawnattr_t,
         argv: *const *mut c_char,
         envp: *const *mut c_char,
     ) -> c_int {
-        capture(argv);
+        let _ = send_command(Command::new(argv));
+        libc::posix_spawn(pid, path, file_actions, attrp, argv, envp)
     }
-);
-intercept!(
-    fn execve(path: *const c_char, argv: *const *mut c_char, envp: *const *mut c_char) -> c_int {
-        capture(argv);
-    }
-);
 
-intercept!(
-    fn execveat(
-        dfd: c_int,
+    unsafe extern "C" fn hooked_execve(
         path: *const c_char,
         argv: *const *mut c_char,
         envp: *const *mut c_char,
-        flags: c_int,
     ) -> c_int {
-        capture(argv);
+        let _ = send_command(Command::new(argv));
+        libc::execve(path, argv.cast(), envp.cast())
     }
-);
+}
 
 fn send_command(command: Command) -> io::Result<()> {
     let mut connecton = get_uds_connection()?;

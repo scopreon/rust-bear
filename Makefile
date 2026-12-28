@@ -1,11 +1,15 @@
 export CARGO_TARGET_DIR:=./target
-export LIBRARY_NAME=thisshoudlbelinked
+
+ifeq ($(shell uname -s),Darwin)
+LIB_EXT:=dylib
+else
+LIB_EXT:=so
+endif
+export BEAR_HOOK_LIB:=$(abspath $(CARGO_TARGET_DIR))/debug/librust_bear_lib.$(LIB_EXT)
 
 build:
 	ln -sf Cargo1.toml Cargo.toml
 	cargo build
-	ld -r -b binary -o $(LIBRARY_NAME).o $(CARGO_TARGET_DIR)/debug/librust_bear_lib.so
-	ar rcs $(LIBRARY_NAME).a $(LIBRARY_NAME).o
 	ln -sf Cargo2.toml Cargo.toml
 	cargo build
 
