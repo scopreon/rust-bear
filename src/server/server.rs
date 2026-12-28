@@ -28,10 +28,13 @@ fn extract_source(command: &schema::SearchRequest) -> Vec<&str> {
     files
 }
 
-unsafe extern "C" {
-    static _binary___target_debug_librust_bear_lib_so_start: std::ffi::c_char;
-    static _binary___target_debug_librust_bear_lib_so_end: std::ffi::c_char;
-}
+// The hook library, embedded at build time. The Makefile sets BEAR_HOOK_LIB to its path.
+const HOOK_LIB: &[u8] = include_bytes!(env!("BEAR_HOOK_LIB"));
+
+#[cfg(target_os = "macos")]
+const PRELOAD_VAR: &str = "DYLD_INSERT_LIBRARIES";
+#[cfg(not(target_os = "macos"))]
+const PRELOAD_VAR: &str = "LD_PRELOAD";
 
 #[cfg(test)]
 mod tests {
@@ -81,17 +84,9 @@ struct CompileCommandsEntry {
 fn get_socket_file() -> PathBuf {
     Path::new("/tmp").join(format!("minibear_sock{}", process::id()))
 }
-use std::slice;
 fn main() -> std::io::Result<()> {
     let mut f = tempfile::NamedTempFile::new()?;
-    unsafe {
-        let start = std::ptr::from_ref(&_binary___target_debug_librust_bear_lib_so_start);
-        let end = std::ptr::from_ref(&_binary___target_debug_librust_bear_lib_so_end);
-        let distance = end as usize - start as usize;
-
-        let i = slice::from_raw_parts(start as *const u8, distance);
-        f.write(i)?;
-    }
+    f.write_all(HOOK_LIB)?;
     let (tx, rx): (mpsc::Sender<bool>, mpsc::Receiver<bool>) = mpsc::channel();
     let handle = thread::spawn(|| server(rx));
     let args: Vec<String> = env::args().collect();
@@ -102,7 +97,7 @@ fn main() -> std::io::Result<()> {
 
     process::Command::new(&args[1])
         .args(&args[2..])
-        .env("LD_PRELOAD", cdylib_path)
+        .env(PRELOAD_VAR, cdylib_path)
         .env("_MINIBEAR_SOCKET", get_socket_file())
         .status()?;
     sleep(Duration::from_secs(2));
@@ -176,6 +171,8 @@ fn server(reciever: Receiver<bool>) -> std::io::Result<Vec<schema::SearchRequest
         }
         match listener.accept() {
             Ok(stream) => {
+                // Accepted sockets inherit non-blocking mode on macOS (but not on Linux).
+                stream.0.set_nonblocking(false)?;
                 threads.push(thread::spawn(|| {
                     handle_client(stream.0).expect("Weird stuff happened")
                 }));
