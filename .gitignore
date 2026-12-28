@@ -2,3 +2,4 @@
 *.txt
 *.out
 .DS_STORE
+Cargo.toml # weird ik

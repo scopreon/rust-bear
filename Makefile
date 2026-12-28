@@ -12,9 +12,18 @@ build:
 	cargo build
 	ln -sf Cargo2.toml Cargo.toml
 	cargo build
+	rm Cargo.toml
+
+release:
+	ln -sf Cargo1.toml Cargo.toml
+	cargo build --release
+	ln -sf Cargo2.toml Cargo.toml
+	cargo build --release
+	rm Cargo.toml
 
 clean:
 	ln -sf Cargo1.toml Cargo.toml
 	cargo clean
 	ln -sf Cargo2.toml Cargo.toml
 	cargo clean
+	rm Cargo.toml
