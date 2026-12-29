@@ -14,7 +14,7 @@ Tried compiling https://github.com/rizsotto/Bear from source, was slightly painf
 
 `make release`
 
-`./target/release/server <command>` 
+`./target/release/rust-bear <command>` 
 
 e.g. `./target/release/rust-bear make build-production`
 
