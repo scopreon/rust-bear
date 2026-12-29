@@ -12,11 +12,11 @@ Tried compiling https://github.com/rizsotto/Bear from source, was slightly painf
 
 `git clone git@github.com:scopreon/rust-bear.git`
 
-`cargo build --release`
+`make release`
 
 `./target/release/server <command>` 
 
-e.g. `./target/release/server make build-production`
+e.g. `./target/release/rust-bear make build-production`
 
 Tada! `compile_commands.json` generated.
 
