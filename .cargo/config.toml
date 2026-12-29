@@ -1,0 +1,2 @@
+[env]
+BEAR_HOOK_LIB={ value = ".placeholder", relative = true }
