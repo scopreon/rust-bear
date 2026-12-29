@@ -355,6 +355,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust-bear-lib"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "prost",
+ "rust-bear-proto",
+ "serde",
+ "serde_json",
+ "which",
+]
+
+[[package]]
 name = "rust-bear-proto"
 version = "0.1.0"
 dependencies = [
@@ -456,6 +468,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0562428422c63773dad2c345a1882263bbf4d65cf3f42e90921f787ef5ad58e7"
 dependencies = [
  "wit-bindgen",
+]
+
+[[package]]
+name = "which"
+version = "8.0.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "02dcfab1bfc27ac683a5d3575510a6790986484b7ff56ccfc0aece0ec490f7db"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

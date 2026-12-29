@@ -1,36 +1,21 @@
-.ONESHELL:
-
-MIN_MAKE_VERSION := 3.82
-ifneq ($(MIN_MAKE_VERSION),$(firstword $(sort $(MAKE_VERSION) $(MIN_MAKE_VERSION))))
-  $(error GNU Make $(MIN_MAKE_VERSION) or higher is required (detected: $(MAKE_VERSION)))
-endif
-
-export CARGO_TARGET_DIR:=./target
-
 ifeq ($(shell uname -s),Darwin)
-LIB_EXT:=dylib
+LIB_EXT := dylib
 else
-LIB_EXT:=so
+LIB_EXT := so
 endif
-export BEAR_HOOK_LIB:=$(abspath $(CARGO_TARGET_DIR))/debug/librust_bear_lib.$(LIB_EXT)
+
+export CARGO_TARGET_DIR := $(CURDIR)/target
+hook_lib = $(CARGO_TARGET_DIR)/$(1)/librust_bear_lib.$(LIB_EXT)
+
+.PHONY: build release clean
 
 build:
-	trap 'echo "Cleaning up..."; rm -f Cargo.toml' EXIT
-	ln -sf _Cargo1.toml Cargo.toml
-	cargo build
-	ln -sf _Cargo2.toml Cargo.toml
-	cargo build
+	cargo build -p rust-bear-lib
+	BEAR_HOOK_LIB=$(call hook_lib,debug) cargo build -p rust-bear
 
 release:
-	trap 'echo "Cleaning up..."; rm -f Cargo.toml' EXIT
-	ln -sf _Cargo1.toml Cargo.toml
-	cargo build --release
-	ln -sf _Cargo2.toml Cargo.toml
-	cargo build --release
+	cargo build --release -p rust-bear-lib
+	BEAR_HOOK_LIB=$(call hook_lib,release) cargo build --release -p rust-bear
 
 clean:
-	trap 'echo "Cleaning up..."; rm -f Cargo.toml' EXIT
-	ln -sf _Cargo1.toml Cargo.toml
-	cargo clean
-	ln -sf _Cargo2.toml Cargo.toml
 	cargo clean
