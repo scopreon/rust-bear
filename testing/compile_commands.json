@@ -1,7 +1,7 @@
 [
   {
-    "directory": "/workspace/testing/",
-    "command": "gcc test.c -I.",
+    "directory": "/Users/cooperman/Programming/rust-bear/testing/",
+    "command": "/usr/bin/gcc test.c -I.",
     "file": "test.c"
   }
 ]
